@@ -1,0 +1,26 @@
+{
+  "name": "7xpost",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/7xadm-jpg/7xpost.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/7xadm-jpg/7xpost/issues"
+  },
+  "homepage": "https://github.com/7xadm-jpg/7xpost#readme",
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
