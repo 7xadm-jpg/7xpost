@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 
-const companies=['Central Truck Service','Arla Tem','Mourão e Filhos Retífica','Real Injetores','Procedência Caminhões','Alvim Reboques','7X Capybara','Capy7'];const statuses=['Planejado','A produzir','Em produção','Em aprovação','Aprovado','Agendado','Publicado'];const templates={
+const originalCompanies=['Central Truck Service','Arla Tem','Mourão e Filhos Retífica','Real Injetores','Procedência Caminhões','Alvim Reboques','7X Capybara','Capy7'];const statuses=['Planejado','A produzir','Em produção','Em aprovação','Aprovado','Agendado','Publicado'];const templates={
 'Central Truck Service':'Crie conteúdo técnico realista de oficina diesel sobre [TEMA], com gancho forte, roteiro de 30 segundos sem apresentador, cenas reais, capa curta, legenda e CTA para diagnóstico. Não invente falhas nem resultados.',
 'Arla Tem':'Crie conteúdo comercial sobre [PEÇA] do sistema ARLA/SCR, com demonstração em bancada real, benefícios comprováveis, capa curta, roteiro de 25 segundos e CTA de orçamento. Não invente compatibilidade.',
 'Mourão e Filhos Retífica':'Crie conteúdo de retífica diesel sobre [PEÇA OU SERVIÇO], com processo de usinagem real, detalhes técnicos, roteiro de 30 segundos, capa e CTA comercial.',
@@ -27,6 +27,8 @@ const supabase = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY
   : null;
 const publications = () => supabase.from('post_publications');
 let tasks = [];
+let registeredCompanies = [...originalCompanies];
+let companyRequest = 0;
 let view = 'dashboard';
 let editing = null;
 let week = monday(new Date(today() + 'T12:00:00'));
@@ -59,8 +61,8 @@ function loadOwnerOption(owner) {
 
 const sorted=()=>[...tasks].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const badge=t=>`<span class="pill status ${t.status==='Publicado'?'done':''}">${esc(t.status)}</span>`;function table(list){if(!list.length)return '<div class="card empty">Nenhuma publicação encontrada.</div>';return `<div class="tablewrap"><table><thead><tr><th>Data e hora</th><th>Empresa</th><th>Conteúdo</th><th>Formato</th><th>Responsável</th><th>Status</th><th></th></tr></thead><tbody>${list.map(t=>`<tr><td>${esc(t.date)}<br><span class="muted">${esc(t.time.slice(0, 5))}</span></td><td>${esc(t.company)}</td><td><b>${esc(t.title)}</b></td><td>${esc(t.format)}</td><td>${ownerBadge(t.owner) || '—'}</td><td>${badge(t)}</td><td><button class="btn" data-edit="${esc(t.id)}">Abrir</button></td></tr>`).join('')}</tbody></table></div>`}
 function render(){let total=tasks.length,done=tasks.filter(t=>t.status==='Publicado').length,waiting=tasks.filter(t=>t.status==='Em aprovação').length,late=tasks.filter(t=>t.date<today()&&t.status!=='Publicado').length;$('#metrics').innerHTML=[['Publicações cadastradas',total],['Publicadas',done],['Aguardando aprovação',waiting],['Pendentes vencidas',late]].map(x=>`<div class="metric"><span class="muted">${x[0]}</span><b>${x[1]}</b></div>`).join('');$('#upcoming').innerHTML=table(sorted().filter(t=>t.date>=today()).slice(0,12));let q=$('#search').value.toLowerCase(),c=$('#companyFilter').value,s=$('#statusFilter').value,o=$('#ownerFilter').value;$('#taskTable').innerHTML=table(sorted().filter(t=>(!c||t.company===c)&&(!s||t.status===s)&&(!o||t.owner===o)&&(!q||[t.title,t.company,t.script,t.prompt].join(' ').toLowerCase().includes(q))));$('#lanes').innerHTML=[['Planejado','A produzir'],['Em produção'],['Em aprovação'],['Aprovado','Agendado','Publicado']].map((group,i)=>`<div class="lane" data-lane="${i}"><h3>${['Planejamento','Produção','Aprovação','Concluídos'][i]} <span class="muted">(${tasks.filter(t=>group.includes(t.status)).length})</span></h3><div class="lane-hint">Arraste os cartões para esta coluna</div>${sorted().filter(t=>group.includes(t.status)).map(t=>`<div class="task" draggable="true" data-drag="${esc(t.id)}" data-edit="${esc(t.id)}"><span class="muted small">${esc(t.date)} • ${esc(t.time.slice(0, 5))}</span><b>${esc(t.title)}</b><div class="small">${esc(t.company)}</div><div class="task-details">${ownerBadge(t.owner)}${badge(t)}</div></div>`).join('')}</div>`).join('');let days=['Segunda','Terça','Quarta','Quinta','Sexta'];let end=new Date(week);end.setDate(end.getDate()+4);$('#weekLabel').textContent=`${week.toLocaleDateString('pt-BR')} a ${end.toLocaleDateString('pt-BR')}`;$('#cal').innerHTML=days.map((name,i)=>{let d=new Date(week);d.setDate(d.getDate()+i);let dayTasks=sorted().filter(t=>t.date===iso(d));return `<div class="day"><h3>${name} • ${d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</h3>${dayTasks.length?dayTasks.map(t=>`<div class="slot" data-edit="${esc(t.id)}"><span class="pill">${esc(t.time.slice(0, 5))}</span><strong>${esc(t.company)}</strong><div>${esc(t.title)}</div><span class="muted small">${esc(t.format)} • ${esc(t.status)}</span><div class="task-details">${ownerBadge(t.owner)}</div></div>`).join(''):'<p class="muted">Sem publicações</p>'}</div>`}).join('')}
-function switchView(v){view=v;document.querySelectorAll('main section').forEach(x=>x.classList.toggle('hide',x.id!==v));document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#pageTitle').textContent=({dashboard:'Painel master',calendar:'Calendário de postagens',board:'Fluxo de produção',tasks:'Todas as publicações',help:'Como usar o 7XPOST'})[v];render()}
-function openTask(id){editing=id ? tasks.find(x=>x.id===id) : null;let t=editing||{company:companies[0],status:'Planejado',date:today(),time:'07:00',format:'Reel',owner:'',title:'',prompt:templates[companies[0]],script:'',cover:'',caption:'',cta:'',asset:'',notes:''};$('#modalTitle').textContent=id?'Editar publicação':'Nova publicação';loadOwnerOption(t.owner);for(let el of $('#form').elements){if(el.name)el.value=el.name==='time' ? t.time.slice(0, 5) : t[el.name]||''}showOwnerColor();$('#delete').style.display=id?'':'none';$('#overlay').classList.remove('hide')}
+function switchView(v){view=v;document.querySelectorAll('main section').forEach(x=>x.classList.toggle('hide',x.id!==v));document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#pageTitle').textContent=({dashboard:'Painel master',calendar:'Calendário de postagens',board:'Fluxo de produção',tasks:'Todas as publicações',companies:'Empresas',help:'Como usar o 7XPOST'})[v];render()}
+function openTask(id){editing=id ? tasks.find(x=>x.id===id) : null;let t=editing||{company:originalCompanies[0],status:'Planejado',date:today(),time:'07:00',format:'Reel',owner:'',title:'',prompt:templates[originalCompanies[0]],script:'',cover:'',caption:'',cta:'',asset:'',notes:''};$('#modalTitle').textContent=id?'Editar publicação':'Nova publicação';loadOwnerOption(t.owner);for(let el of $('#form').elements){if(el.name)el.value=el.name==='time' ? t.time.slice(0, 5) : t[el.name]||''}showOwnerColor();$('#delete').style.display=id?'':'none';$('#overlay').classList.remove('hide')}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>switchView(b.dataset.view));$('#add').onclick=()=>openTask();$('#close').onclick=()=>$('#overlay').classList.add('hide');$('#overlay').onclick=e=>{if(e.target.id==='overlay')$('#overlay').classList.add('hide')};document.addEventListener('click',e=>{let el=e.target.closest('[data-edit]');if(el)openTask(el.dataset.edit)});$('#form').onsubmit = async (event) => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(event.target));
@@ -82,7 +84,7 @@ $('#delete').onclick = async () => {
     $('#overlay').classList.add('hide');
   });
 };
-$('#copyPrompt').onclick=()=>navigator.clipboard.writeText($('#form').elements.prompt.value).then(()=>alert('Prompt copiado!')).catch(()=>alert('Selecione e copie o prompt manualmente.'));$('#fCompany').onchange=e=>{if(!editing)$('#form').elements.prompt.value=templates[e.target.value]};$('#search').oninput=render;$('#companyFilter').onchange=render;$('#statusFilter').onchange=render;$('#ownerFilter').onchange=render;$('#fOwner').onchange=showOwnerColor;$('#prevWeek').onclick=()=>{week.setDate(week.getDate()-7);render()};$('#nextWeek').onclick=()=>{week.setDate(week.getDate()+7);render()};$('#thisWeek').onclick=()=>{week=monday(new Date());render()};$('#export').onclick=()=>{let a=document.createElement('a'),blob=new Blob([JSON.stringify({app:'7XPOST',version:1,tasks},null,2)],{type:'application/json'});a.href=URL.createObjectURL(blob);a.download='7xpost-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)};$('#import').onchange = async (event) => {
+$('#copyPrompt').onclick=()=>navigator.clipboard.writeText($('#form').elements.prompt.value).then(()=>alert('Prompt copiado!')).catch(()=>alert('Selecione e copie o prompt manualmente.'));$('#fCompany').onchange=e=>{if(!editing)$('#form').elements.prompt.value=Object.hasOwn(templates,e.target.value) ? templates[e.target.value] : ''};$('#search').oninput=render;$('#companyFilter').onchange=render;$('#statusFilter').onchange=render;$('#ownerFilter').onchange=render;$('#fOwner').onchange=showOwnerColor;$('#prevWeek').onclick=()=>{week.setDate(week.getDate()-7);render()};$('#nextWeek').onclick=()=>{week.setDate(week.getDate()+7);render()};$('#thisWeek').onclick=()=>{week=monday(new Date());render()};$('#export').onclick=()=>{let a=document.createElement('a'),blob=new Blob([JSON.stringify({app:'7XPOST',version:1,tasks},null,2)],{type:'application/json'});a.href=URL.createObjectURL(blob);a.download='7xpost-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)};$('#import').onchange = async (event) => {
   const file = event.target.files[0];
   event.target.value = '';
   if (!file) return;
@@ -93,7 +95,7 @@ $('#copyPrompt').onclick=()=>navigator.clipboard.writeText($('#form').elements.p
     showStatus('Arquivo de backup inválido.');
   }
 };
-$('#fCompany').innerHTML=companies.map(c=>`<option>${esc(c)}</option>`).join('');$('#companyFilter').innerHTML+=companies.map(c=>`<option>${esc(c)}</option>`).join('');$('#fStatus').innerHTML=statuses.map(s=>`<option>${esc(s)}</option>`).join('');$('#statusFilter').innerHTML+=statuses.map(s=>`<option>${esc(s)}</option>`).join('');render();
+renderCompanies();$('#fStatus').innerHTML=statuses.map(s=>`<option>${esc(s)}</option>`).join('');$('#statusFilter').innerHTML+=statuses.map(s=>`<option>${esc(s)}</option>`).join('');render();
 
 // Boas-vindas: frase consistente por dia, nova frase no dia seguinte.
 const dailyQuotes=[
@@ -179,6 +181,7 @@ async function refresh() {
     }
     if (activeUser !== user || saving) return;
     tasks = loaded;
+    renderCompanies();
     $('#firstImport').classList.toggle('hide', tasks.length !== 0);
     $('#importPlan').classList.toggle('hide', tasks.length !== 0);
     render();
@@ -215,7 +218,7 @@ async function importRows(rows) {
   const uniqueIds = new Set(tasks.map(task => task.id));
   const records = [];
   for (const row of rows) {
-    if (!row || !companies.includes(row.company) || !statuses.includes(row.status) ||
+    if (!row || (typeof row.company !== 'string' || !row.company.trim()) || !statuses.includes(row.status) ||
         typeof row.title !== 'string' || !row.title.trim() ||
         !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !/^\d{2}:\d{2}(:\d{2})?$/.test(row.time) ||
         typeof row.owner !== 'string' || typeof row.format !== 'string') {
@@ -246,7 +249,7 @@ function originalPlan() {
   const days = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'];
   return Array.from({ length: 4 }, (_, weekIndex) => plan.map(([weekday, time, companyIndex, format, title], index) => {
     const date = new Date(2026, 10, 9 + weekIndex * 7 + days.indexOf(weekday), 12);
-    const company = companies[companyIndex];
+    const company = originalCompanies[companyIndex];
     return {
       id: `7f700000-0000-4000-8000-${String(weekIndex * plan.length + index + 1).padStart(12, '0')}`,
       company, date: iso(date), time, format, title,
@@ -284,6 +287,9 @@ function authScreen(mode, message = '') {
   const titles = { loading: 'Acesse o 7X Post', login: 'Acesse o 7X Post', activate: 'Primeiro acesso' };
   activeUser = null;
   tasks = [];
+  registeredCompanies = [...originalCompanies];
+  $('#companyStatus').textContent = '';
+  renderCompanies();
   for (const selector of ['#reminderList', '#finishedReminderList', '#reminderCount', '#reminderStatus']) $(selector).textContent = '';
   editing = null;
   for (const selector of ['#workspace', '#welcome', '#overlay']) $(selector).classList.add('hide');
@@ -311,7 +317,7 @@ async function openWorkspace(session) {
   $('#workspace').classList.remove('hide');
   if (localStorage.getItem('7xpost_welcome_seen') !== localDay) $('#welcome').classList.remove('hide');
   switchView('dashboard');
-  await Promise.all([refresh(), refreshReminders()]);
+  await refreshWorkspace();
 }
 
 const loginForm = $('#loginForm');
@@ -387,7 +393,7 @@ let reminderRequest = 0;
 let reminderSaving = false;
 
 function refreshWorkspace() {
-  return Promise.all([refresh(), refreshReminders()]);
+  return Promise.all([refresh(), refreshReminders(), refreshCompanies()]);
 }
 
 async function refreshReminders() {
@@ -460,4 +466,76 @@ $('#reminderForm').onsubmit = async event => {
   }
   const saved = await writeReminder(() => supabase.from('post_reminders').insert({ title }));
   if (saved && input.value.trim() === title) input.value = '';
+};
+
+
+function renderCompanies() {
+  const names = [...new Set([...registeredCompanies, ...tasks.map(task => task.company)])]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const options = names.map(name => `<option>${esc(name)}</option>`).join('');
+  for (const [selector, firstOption] of [
+    ['#fCompany', ''],
+    ['#companyFilter', '<option value="">Todas as empresas</option>']
+  ]) {
+    const select = $(selector);
+    const previous = select.value;
+    select.innerHTML = firstOption + options;
+    if (names.includes(previous) || firstOption) select.value = names.includes(previous) ? previous : '';
+  }
+  $('#companyCount').textContent = `${names.length} empresas`;
+  $('#companyList').innerHTML = names.map(name => `<li>${esc(name)}</li>`).join('');
+}
+
+async function refreshCompanies() {
+  if (!activeUser) return;
+  const request = ++companyRequest;
+  const user = activeUser;
+  const names = [];
+  const pageSize = 250;
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await supabase.from('post_companies').select('name').order('name').range(start, start + pageSize - 1);
+    if (activeUser !== user || companyRequest !== request) return;
+    if (error) {
+      $('#companyStatus').textContent = 'Não foi possível carregar o cadastro de empresas. Tente novamente.';
+      return;
+    }
+    names.push(...data.map(company => company.name));
+    if (data.length < pageSize) break;
+  }
+  registeredCompanies = names;
+  renderCompanies();
+  render();
+}
+
+$('#companyForm').onsubmit = async event => {
+  event.preventDefault();
+  const input = event.target.elements.name;
+  const name = input.value.trim();
+  const status = $('#companyStatus');
+  const submit = event.target.querySelector('[type=submit]');
+  if (!name) {
+    status.textContent = 'Informe o nome da empresa.';
+    input.focus();
+    return;
+  }
+  if (!activeUser || submit.disabled) return;
+  const user = activeUser;
+  submit.disabled = true;
+  try {
+    const { error } = await supabase.from('post_companies').insert({ name });
+    if (activeUser !== user) return;
+    if (error) {
+      status.textContent = error.code === '23505'
+        ? 'Já existe uma empresa com esse nome.'
+        : 'Não foi possível cadastrar a empresa. Tente novamente.';
+      return;
+    }
+    companyRequest++;
+    registeredCompanies = [...new Set([...registeredCompanies, name])];
+    renderCompanies();
+    if (input.value.trim() === name) input.value = '';
+    status.textContent = `${name} foi cadastrada e já pode ser usada em publicações.`;
+  } finally {
+    submit.disabled = false;
+  }
 };
