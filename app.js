@@ -28,6 +28,7 @@ const supabase = SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY
 const publications = () => supabase.from('post_publications');
 let tasks = [];
 let registeredCompanies = [...originalCompanies];
+const requestedCompany = new URLSearchParams(location.hash.slice(1)).get('empresa')?.trim().slice(0, 120) || '';
 let companyRequest = 0;
 let view = 'dashboard';
 let editing = null;
@@ -316,8 +317,9 @@ async function openWorkspace(session) {
   $('#authScreen').classList.add('hide');
   $('#workspace').classList.remove('hide');
   if (localStorage.getItem('7xpost_welcome_seen') !== localDay) $('#welcome').classList.remove('hide');
-  switchView('dashboard');
+  switchView(requestedCompany ? 'tasks' : 'dashboard');
   await refreshWorkspace();
+  if (requestedCompany && activeUser === session.user.id) selectRequestedCompany();
 }
 
 const loginForm = $('#loginForm');
@@ -468,6 +470,26 @@ $('#reminderForm').onsubmit = async event => {
   if (saved && input.value.trim() === title) input.value = '';
 };
 
+
+function normalizeCompanyName(name) {
+  return name.normalize('NFD').replace(/\p{Diacritic}/gu, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function selectRequestedCompany() {
+  const filter = $('#companyFilter');
+  const names = Array.from(filter.options, option => option.value).filter(Boolean);
+  const requested = normalizeCompanyName(requestedCompany);
+  const matchingNames = names.filter(name => normalizeCompanyName(name) === requested);
+  const company = names.find(name => name === requestedCompany)
+    || (matchingNames.length === 1 ? matchingNames[0] : '');
+  if (company) {
+    filter.value = company;
+    render();
+    return;
+  }
+  showStatus('Selecione a empresa no filtro de publicações do 7X Post.');
+}
 
 function renderCompanies() {
   const names = [...new Set([...registeredCompanies, ...tasks.map(task => task.company)])]
