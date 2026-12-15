@@ -29,6 +29,8 @@ const publications = () => supabase.from('post_publications');
 let tasks = [];
 let registeredCompanies = [...originalCompanies];
 const requestedCompany = new URLSearchParams(location.hash.slice(1)).get('empresa')?.trim().slice(0, 120) || '';
+let selectingCompany = false;
+let unmatchedCompany = '';
 let companyRequest = 0;
 let view = 'dashboard';
 let editing = null;
@@ -61,7 +63,7 @@ function loadOwnerOption(owner) {
 }
 
 const sorted=()=>[...tasks].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const badge=t=>`<span class="pill status ${t.status==='Publicado'?'done':''}">${esc(t.status)}</span>`;function table(list){if(!list.length)return '<div class="card empty">Nenhuma publicação encontrada.</div>';return `<div class="tablewrap"><table><thead><tr><th>Data e hora</th><th>Empresa</th><th>Conteúdo</th><th>Formato</th><th>Responsável</th><th>Status</th><th></th></tr></thead><tbody>${list.map(t=>`<tr><td>${esc(t.date)}<br><span class="muted">${esc(t.time.slice(0, 5))}</span></td><td>${esc(t.company)}</td><td><b>${esc(t.title)}</b></td><td>${esc(t.format)}</td><td>${ownerBadge(t.owner) || '—'}</td><td>${badge(t)}</td><td><button class="btn" data-edit="${esc(t.id)}">Abrir</button></td></tr>`).join('')}</tbody></table></div>`}
-function render(){let total=tasks.length,done=tasks.filter(t=>t.status==='Publicado').length,waiting=tasks.filter(t=>t.status==='Em aprovação').length,late=tasks.filter(t=>t.date<today()&&t.status!=='Publicado').length;$('#metrics').innerHTML=[['Publicações cadastradas',total],['Publicadas',done],['Aguardando aprovação',waiting],['Pendentes vencidas',late]].map(x=>`<div class="metric"><span class="muted">${x[0]}</span><b>${x[1]}</b></div>`).join('');$('#upcoming').innerHTML=table(sorted().filter(t=>t.date>=today()).slice(0,12));let q=$('#search').value.toLowerCase(),c=$('#companyFilter').value,s=$('#statusFilter').value,o=$('#ownerFilter').value;$('#taskTable').innerHTML=table(sorted().filter(t=>(!c||t.company===c)&&(!s||t.status===s)&&(!o||t.owner===o)&&(!q||[t.title,t.company,t.script,t.prompt].join(' ').toLowerCase().includes(q))));$('#lanes').innerHTML=[['Planejado','A produzir'],['Em produção'],['Em aprovação'],['Aprovado','Agendado','Publicado']].map((group,i)=>`<div class="lane" data-lane="${i}"><h3>${['Planejamento','Produção','Aprovação','Concluídos'][i]} <span class="muted">(${tasks.filter(t=>group.includes(t.status)).length})</span></h3><div class="lane-hint">Arraste os cartões para esta coluna</div>${sorted().filter(t=>group.includes(t.status)).map(t=>`<div class="task" draggable="true" data-drag="${esc(t.id)}" data-edit="${esc(t.id)}"><span class="muted small">${esc(t.date)} • ${esc(t.time.slice(0, 5))}</span><b>${esc(t.title)}</b><div class="small">${esc(t.company)}</div><div class="task-details">${ownerBadge(t.owner)}${badge(t)}</div></div>`).join('')}</div>`).join('');let days=['Segunda','Terça','Quarta','Quinta','Sexta'];let end=new Date(week);end.setDate(end.getDate()+4);$('#weekLabel').textContent=`${week.toLocaleDateString('pt-BR')} a ${end.toLocaleDateString('pt-BR')}`;$('#cal').innerHTML=days.map((name,i)=>{let d=new Date(week);d.setDate(d.getDate()+i);let dayTasks=sorted().filter(t=>t.date===iso(d));return `<div class="day"><h3>${name} • ${d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</h3>${dayTasks.length?dayTasks.map(t=>`<div class="slot" data-edit="${esc(t.id)}"><span class="pill">${esc(t.time.slice(0, 5))}</span><strong>${esc(t.company)}</strong><div>${esc(t.title)}</div><span class="muted small">${esc(t.format)} • ${esc(t.status)}</span><div class="task-details">${ownerBadge(t.owner)}</div></div>`).join(''):'<p class="muted">Sem publicações</p>'}</div>`}).join('')}
+function render(){let total=tasks.length,done=tasks.filter(t=>t.status==='Publicado').length,waiting=tasks.filter(t=>t.status==='Em aprovação').length,late=tasks.filter(t=>t.date<today()&&t.status!=='Publicado').length;$('#metrics').innerHTML=[['Publicações cadastradas',total],['Publicadas',done],['Aguardando aprovação',waiting],['Pendentes vencidas',late]].map(x=>`<div class="metric"><span class="muted">${x[0]}</span><b>${x[1]}</b></div>`).join('');$('#upcoming').innerHTML=table(sorted().filter(t=>t.date>=today()).slice(0,12));let q=$('#search').value.toLowerCase(),c=$('#companyFilter').value||(selectingCompany?requestedCompany:''),s=$('#statusFilter').value,o=$('#ownerFilter').value;$('#taskTable').innerHTML=table(sorted().filter(t=>(!c||t.company===c)&&(!s||t.status===s)&&(!o||t.owner===o)&&(!q||[t.title,t.company,t.script,t.prompt].join(' ').toLowerCase().includes(q))));$('#lanes').innerHTML=[['Planejado','A produzir'],['Em produção'],['Em aprovação'],['Aprovado','Agendado','Publicado']].map((group,i)=>`<div class="lane" data-lane="${i}"><h3>${['Planejamento','Produção','Aprovação','Concluídos'][i]} <span class="muted">(${tasks.filter(t=>group.includes(t.status)).length})</span></h3><div class="lane-hint">Arraste os cartões para esta coluna</div>${sorted().filter(t=>group.includes(t.status)).map(t=>`<div class="task" draggable="true" data-drag="${esc(t.id)}" data-edit="${esc(t.id)}"><span class="muted small">${esc(t.date)} • ${esc(t.time.slice(0, 5))}</span><b>${esc(t.title)}</b><div class="small">${esc(t.company)}</div><div class="task-details">${ownerBadge(t.owner)}${badge(t)}</div></div>`).join('')}</div>`).join('');let days=['Segunda','Terça','Quarta','Quinta','Sexta'];let end=new Date(week);end.setDate(end.getDate()+4);$('#weekLabel').textContent=`${week.toLocaleDateString('pt-BR')} a ${end.toLocaleDateString('pt-BR')}`;$('#cal').innerHTML=days.map((name,i)=>{let d=new Date(week);d.setDate(d.getDate()+i);let dayTasks=sorted().filter(t=>t.date===iso(d));return `<div class="day"><h3>${name} • ${d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</h3>${dayTasks.length?dayTasks.map(t=>`<div class="slot" data-edit="${esc(t.id)}"><span class="pill">${esc(t.time.slice(0, 5))}</span><strong>${esc(t.company)}</strong><div>${esc(t.title)}</div><span class="muted small">${esc(t.format)} • ${esc(t.status)}</span><div class="task-details">${ownerBadge(t.owner)}</div></div>`).join(''):'<p class="muted">Sem publicações</p>'}</div>`}).join('')}
 function switchView(v){view=v;document.querySelectorAll('main section').forEach(x=>x.classList.toggle('hide',x.id!==v));document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#pageTitle').textContent=({dashboard:'Painel master',calendar:'Calendário de postagens',board:'Fluxo de produção',tasks:'Todas as publicações',companies:'Empresas',help:'Como usar o 7XPOST'})[v];render()}
 function openTask(id){editing=id ? tasks.find(x=>x.id===id) : null;let t=editing||{company:originalCompanies[0],status:'Planejado',date:today(),time:'07:00',format:'Reel',owner:'',title:'',prompt:templates[originalCompanies[0]],script:'',cover:'',caption:'',cta:'',asset:'',notes:''};$('#modalTitle').textContent=id?'Editar publicação':'Nova publicação';loadOwnerOption(t.owner);for(let el of $('#form').elements){if(el.name)el.value=el.name==='time' ? t.time.slice(0, 5) : t[el.name]||''}showOwnerColor();$('#delete').style.display=id?'':'none';$('#overlay').classList.remove('hide')}
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>switchView(b.dataset.view));$('#add').onclick=()=>openTask();$('#close').onclick=()=>$('#overlay').classList.add('hide');$('#overlay').onclick=e=>{if(e.target.id==='overlay')$('#overlay').classList.add('hide')};document.addEventListener('click',e=>{let el=e.target.closest('[data-edit]');if(el)openTask(el.dataset.edit)});$('#form').onsubmit = async (event) => {
@@ -287,6 +289,8 @@ $('#thisWeek').onclick = () => {
 function authScreen(mode, message = '') {
   const titles = { loading: 'Acesse o 7X Post', login: 'Acesse o 7X Post', activate: 'Primeiro acesso' };
   activeUser = null;
+  selectingCompany = false;
+  unmatchedCompany = '';
   tasks = [];
   registeredCompanies = [...originalCompanies];
   $('#companyStatus').textContent = '';
@@ -317,6 +321,7 @@ async function openWorkspace(session) {
   $('#authScreen').classList.add('hide');
   $('#workspace').classList.remove('hide');
   if (localStorage.getItem('7xpost_welcome_seen') !== localDay) $('#welcome').classList.remove('hide');
+  selectingCompany = Boolean(requestedCompany);
   switchView(requestedCompany ? 'tasks' : 'dashboard');
   await refreshWorkspace();
   if (requestedCompany && activeUser === session.user.id) selectRequestedCompany();
@@ -473,7 +478,7 @@ $('#reminderForm').onsubmit = async event => {
 
 function normalizeCompanyName(name) {
   return name.normalize('NFD').replace(/\p{Diacritic}/gu, '')
-    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    .toLowerCase().replace(/&/g, ' e ').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
 function selectRequestedCompany() {
@@ -483,12 +488,12 @@ function selectRequestedCompany() {
   const matchingNames = names.filter(name => normalizeCompanyName(name) === requested);
   const company = names.find(name => name === requestedCompany)
     || (matchingNames.length === 1 ? matchingNames[0] : '');
-  if (company) {
-    filter.value = company;
-    render();
-    return;
-  }
-  showStatus('Selecione a empresa no filtro de publicações do 7X Post.');
+  selectingCompany = false;
+  unmatchedCompany = company ? '' : requestedCompany;
+  if (unmatchedCompany) renderCompanies();
+  filter.value = company || unmatchedCompany;
+  render();
+  if (unmatchedCompany) showStatus('Empresa sem cadastro no 7X Post.');
 }
 
 function renderCompanies() {
@@ -502,7 +507,11 @@ function renderCompanies() {
     const select = $(selector);
     const previous = select.value;
     select.innerHTML = firstOption + options;
-    if (names.includes(previous) || firstOption) select.value = names.includes(previous) ? previous : '';
+    if (selector === '#companyFilter' && unmatchedCompany && !names.includes(unmatchedCompany)) {
+      select.add(new Option(unmatchedCompany, unmatchedCompany));
+    }
+    const hasPrevious = Array.from(select.options).some(option => option.value === previous);
+    if (hasPrevious || firstOption) select.value = hasPrevious ? previous : '';
   }
   $('#companyCount').textContent = `${names.length} empresas`;
   $('#companyList').innerHTML = names.map(name => `<li>${esc(name)}</li>`).join('');
